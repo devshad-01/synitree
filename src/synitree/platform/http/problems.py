@@ -109,6 +109,8 @@ def install_problem_handlers(app: FastAPI) -> None:
         exc = cast("errors.SynitreeError", exc)
         status = status_for(exc)
         headers = _CHALLENGE if status is HTTPStatus.UNAUTHORIZED else None
+        if isinstance(exc, errors.RateLimitedError):
+            headers = {"Retry-After": str(exc.retry_after)}
         if not exc.issues:
             return problem(status, exc.code, exc.detail, headers=headers)
         issues = [

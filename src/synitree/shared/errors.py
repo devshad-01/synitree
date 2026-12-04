@@ -46,6 +46,10 @@ class ForbiddenError(SynitreeError):
 class RateLimitedError(SynitreeError):
     code = "rate_limited"
 
+    def __init__(self, detail: str, retry_after: int) -> None:
+        super().__init__(detail)
+        self.retry_after = retry_after
+
 
 class UnavailableError(SynitreeError):
     code = "unavailable"

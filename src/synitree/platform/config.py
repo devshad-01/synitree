@@ -10,6 +10,8 @@ from typing import Annotated, Literal, override
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from synitree.platform.http.ratelimit import Quota
+
 ENCRYPTION_KEY_BYTES = 32
 MAX_PORT = 65535
 OPERATOR_TOKEN_MIN = 32
@@ -67,6 +69,10 @@ class Settings(BaseSettings):
     log_level: Literal["debug", "info", "warning", "error"] = "info"
     log_format: LogFormat = LogFormat.JSON
 
+    # `<requests>/<seconds>`, e.g. 600/60. Empty disables that limit.
+    rate_limit_per_key: Annotated[Quota | None, NoDecode] = Quota(600, 60)
+    rate_limit_per_tenant: Annotated[Quota | None, NoDecode] = Quota(1200, 60)
+
     shutdown_timeout: float = Field(default=15.0, gt=0, le=300)
     max_body_bytes: int = Field(default=1 << 20, gt=0)
     db_pool_max_size: int = Field(default=10, ge=1, le=200)
@@ -102,6 +108,13 @@ class Settings(BaseSettings):
             )
         except ValueError as exc:
             raise ValueError(f"invalid network in egress allow list: {exc}") from exc
+
+    @field_validator("rate_limit_per_key", "rate_limit_per_tenant", mode="before")
+    @classmethod
+    def _parse_quota(cls, value: object) -> object:
+        if isinstance(value, str):
+            return Quota.parse(value) if value.strip() else None
+        return value
 
     @field_validator("operator_token")
     @classmethod

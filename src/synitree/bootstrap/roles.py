@@ -28,6 +28,7 @@ from synitree.platform.db.pools import Database, lifespan
 from synitree.platform.egress.policy import EgressPolicy
 from synitree.platform.http.app_factory import create_admin_app, create_api_app
 from synitree.platform.http.auth import operator_dependency, principal_dependency
+from synitree.platform.http.ratelimit import RateLimiter, TokenBuckets
 from synitree.platform.telemetry.metrics import HttpMetrics
 from synitree.shared.clock import SystemClock
 
@@ -44,7 +45,12 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
     keyring = Keyring(settings.encryption_keys)
     egress = EgressPolicy(settings.egress_allowed_networks)
     authenticator = Authenticator(api_keys_db.system_scope(db.system), clock)
-    principal = principal_dependency(authenticator.authenticate)
+    per_key, per_tenant = settings.rate_limit_per_key, settings.rate_limit_per_tenant
+    limiter = RateLimiter(
+        TokenBuckets("key", per_key, clock) if per_key else None,
+        TokenBuckets("tenant", per_tenant, clock) if per_tenant else None,
+    )
+    principal = principal_dependency(authenticator.authenticate, limiter)
     operator_token = settings.operator_token
     operator = operator_dependency(operator_token.get_secret_value() if operator_token else None)
 

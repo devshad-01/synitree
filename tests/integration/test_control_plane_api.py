@@ -117,3 +117,25 @@ async def test_system_role_can_only_touch_last_used(database: Database) -> None:
     async with database.system.connection() as conn:
         with pytest.raises(Exception, match="permission denied"):
             await conn.execute("UPDATE api_keys SET name = 'renamed'")
+
+
+async def test_rate_limits_answer_429_with_retry_after(database: Database) -> None:
+    settings = Settings(
+        operator_token=SecretStr(OPERATOR),
+        encryption_keys=(EncryptionKey("test", bytes(32)),),
+        rate_limit_per_key="2/60",
+        rate_limit_per_tenant="",
+    )
+    app = build_api_app(settings, HttpMetrics(CollectorRegistry()), database)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://api"
+    ) as client:
+        token = await provision(client, "rate-limited")
+        first = await client.get("/v1/tenant", headers=bearer(token))
+        assert first.headers["ratelimit-policy"] == '"key";q=2;w=60'
+        assert first.headers["ratelimit"].startswith('"key";r=1;')
+        await client.get("/v1/tenant", headers=bearer(token))
+        limited = await client.get("/v1/tenant", headers=bearer(token))
+    assert limited.status_code == 429
+    assert limited.json()["code"] == "rate_limited"
+    assert int(limited.headers["retry-after"]) == 30
