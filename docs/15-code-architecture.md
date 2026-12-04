@@ -81,8 +81,10 @@ import-linter runs in CI and pre-commit. Contracts in `pyproject.toml` today:
 | Top-level layers | layers | `cli` > `bootstrap` > `controlplane` \| `dataplane` \| `connectors` > `platform` > `shared`. Lower layers never import higher ones, and the three context groups are independent of each other |
 | The SDK stands alone | forbidden | `synitree_sdk` imports nothing from `synitree` |
 | The shared kernel depends on nothing third-party | forbidden | `synitree.shared` can't import FastAPI, Starlette, Pydantic, psycopg, httpx, structlog or uvicorn |
+| Layers inside every control-plane context | layers, exhaustive | `api` > `schemas` > `repository` \| `service` > `ports` > `domain` in `tenants`, `api_keys`, `connections` and `sync_pairs`. A service can't reach its repository, and a repository can't call its service |
+| Domain and use cases stay free of frameworks and infrastructure | forbidden | `domain`, `ports` and `service` modules can't import FastAPI, Starlette, Pydantic, psycopg, httpx or `synitree.platform` |
 
-M1 adds per-context layer contracts (`api` > `service` > `ports` > `domain`, `repository` → `domain` only), once contexts contain modules to check. Independence between `controlplane` and `dataplane` means the data plane reads control-plane facts (a sync pair's mapping, a connection's credentials) through its own ports, implemented by its own repositories against the same tables.
+Each contract was checked against planted violations (a service importing psycopg, a domain importing its service) to make sure it actually fails. Contexts in the same plane may use each other's domain and adapters where a use case spans them (tenant provisioning writes the first API key in the same transaction). Independence between `controlplane` and `dataplane` means the data plane reads control-plane facts (a sync pair's mapping, a connection's credentials) through its own ports, implemented by its own repositories against the same tables.
 
 ## Composition root
 

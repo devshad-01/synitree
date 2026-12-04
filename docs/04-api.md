@@ -47,7 +47,7 @@ Authorization: Bearer stk_<12 hex prefix>_<43-char secret>
 - A key belongs to exactly one tenant. The authenticated tenant id becomes the `TenantUnitOfWork` scope for the request, so RLS enforces isolation even if a handler forgets to filter. The id is also bound to every log line as `tenant_id`.
 - Missing, malformed, unknown, wrong and revoked keys all return the same 401 (`detail: "invalid credentials"`, or `"missing credentials"` with no header) and a `WWW-Authenticate: Bearer realm="synitree"` challenge.
 - **Tenants are created by an operator**, not by tenant keys: `POST /v1/tenants` takes `Authorization: Bearer $SYNITREE_OPERATOR_TOKEN` (at least 32 chars). It is disabled (403) when the token is unset. Provisioning writes the tenant and its first API key in one transaction and returns that key's token, so no tenant can exist without a way in.
-- Rate limits (M1, next): per key, token bucket. Responses will carry `RateLimit` / `RateLimit-Policy` headers (IETF draft) and 429 with `Retry-After`.
+- **Rate limits:** token buckets per API key (`SYNITREE_RATE_LIMIT_PER_KEY`, default `600/60`) and per tenant (`SYNITREE_RATE_LIMIT_PER_TENANT`, default `1200/60`). Every authenticated response carries the tighter policy in the IETF draft headers, e.g. `RateLimit-Policy: "key";q=600;w=60` and `RateLimit: "key";r=599;t=1`. Over the limit: `429` `rate_limited` with `Retry-After`. Buckets are per instance, so N replicas allow up to N × the quota; a shared limiter would cost a round trip per request.
 
 ## Connections
 

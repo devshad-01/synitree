@@ -13,7 +13,7 @@ Synitree is multi-tenant from the first migration. A tenant is the isolation bou
 | MT-3 | The table owner can't silently bypass the policy | `FORCE ROW LEVEL SECURITY` on every tenant table |
 | MT-4 | Tenant scope never outlives the transaction | `set_config('app.tenant_id', …, is_local => true)` |
 | MT-5 | Application code can't open a tenant transaction without a tenant | `TenantUnitOfWork` rejects the nil UUID; there is no other path to the `app` pool for services |
-| MT-6 | One tenant can't starve others of API or worker capacity | Per-tenant rate limits (M1), weighted fair claiming (M6) |
+| MT-6 | One tenant can't starve others of API or worker capacity | Per-key and per-tenant API rate limits (M1, implemented, per instance), weighted fair claiming (M6) |
 
 MT-1 to MT-5 are proven by `tests/integration/test_tenant_isolation.py` against PostgreSQL 17 with the production role script.
 
@@ -67,6 +67,6 @@ Every new tenant-owned table follows the same checklist, reviewed in the migrati
 
 ## Quotas and fairness
 
-- **API (M1):** token-bucket rate limits per API key and per tenant, returned as `429` problems with `Retry-After`.
+- **API (M1, implemented):** token-bucket rate limits per API key and per tenant, returned as `429` problems with `Retry-After` and IETF `RateLimit` headers. Buckets live in each instance's memory (LRU-bounded at 100,000 keys), so limits scale with replica count; that's documented rather than hidden.
 - **Workers (M6):** outbox claiming picks tenants in weighted round-robin before picking rows, so a tenant with a million pending changes doesn't delay a tenant with ten. Fairness is measured in [benchmarks.md](benchmarks.md).
 - **Hard limits (M1):** maximum connections and sync pairs per tenant, enforced in the service layer with `ConflictError`.

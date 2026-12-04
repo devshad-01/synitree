@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added — rate limits; control plane complete
+
+- Token-bucket rate limits per API key and per tenant (`SYNITREE_RATE_LIMIT_PER_KEY`, `SYNITREE_RATE_LIMIT_PER_TENANT`), with `429` + `Retry-After` and the IETF `RateLimit` / `RateLimit-Policy` headers.
+- import-linter contracts inside every control-plane context, and a ban on frameworks and infrastructure in domain, ports and services.
+- End-to-end test of the control plane on the real process: key, then connections, then a pair; another tenant refused at every step; credentials unreadable in the database without the key.
+
 ### Added — sync pairs
 
 - `/v1/sync-pairs`: create, list, get, update with `If-Match`, delete, and idempotent `:pause` / `:resume`.

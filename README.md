@@ -19,7 +19,7 @@ Teams run many tools that hold the same data: issues in one tracker, stories on 
 
 **Synitree** is a backend service that solves this generically. You connect two systems, describe how their records map, and it captures changes on both sides, resolves conflicts, and delivers updates through a transactional outbox. Delivery is at-least-once with idempotent writes, so the outcome is effectively-once, and Synitree never claims more than it can prove.
 
-> **Status:** the foundation and most of the control-plane API are built and tested; the sync engine is next. See [what works today](#status).
+> **Status:** the foundation and the full control-plane API are built and tested; the sync engine is next. See [what works today](#status).
 
 ## Engineering highlights
 
@@ -116,7 +116,7 @@ Every push runs the same gate as `make ci`:
 | Types | mypy `--strict`, over tests too |
 | Architecture | import-linter layer contracts |
 | Dependencies | deptry (unused or undeclared) and pip-audit (known CVEs) |
-| Tests | 150+ tests: unit, integration against real PostgreSQL 17 (testcontainers), end-to-end on the real process; 94% branch coverage, gate at 85% |
+| Tests | 200+ tests: unit, integration against real PostgreSQL 17 (testcontainers), end-to-end on the real process; 94% branch coverage, gate at 85% |
 | Image | multi-stage, non-root container build |
 
 Tests run against the same database roles and security policies as production, because RLS can't be meaningfully tested with mocks or SQLite.
@@ -127,7 +127,7 @@ Tests run against the same database roles and security policies as production, b
 - [x] **Tenants and API keys:** operator provisioning, hashed bearer keys, revocation
 - [x] **Connections:** encrypted credentials, SSRF-checked URLs, optimistic concurrency
 - [x] **Sync pairs:** validated mappings, pause and resume, same-tenant references enforced by composite foreign keys
-- [ ] **Rate limits:** finishes the control plane
+- [x] **Rate limits:** per key and per tenant, `429` with `Retry-After` and IETF `RateLimit` headers
 - [ ] **One-way sync:** connector SDK, polling, identity map, outbox delivery (Gitea → Taiga)
 - [ ] **Reliability:** leases, fencing, retries, dead-letter queue, chaos harness
 - [ ] **Two-way sync:** webhooks, loop prevention, three-way merge
