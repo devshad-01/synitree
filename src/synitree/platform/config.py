@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import ipaddress
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal, override
@@ -70,6 +71,11 @@ class Settings(BaseSettings):
     max_body_bytes: int = Field(default=1 << 20, gt=0)
     db_pool_max_size: int = Field(default=10, ge=1, le=200)
 
+    # Operator-only exceptions to the egress deny list, for self-hosted systems on private networks.
+    egress_allowed_networks: Annotated[
+        tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...], NoDecode
+    ] = ()
+
     # First key encrypts; the rest only decrypt, which is how rotation works.
     encryption_keys: Annotated[tuple[EncryptionKey, ...], NoDecode] = ()
 
@@ -84,6 +90,18 @@ class Settings(BaseSettings):
         if value is not None:
             PostgresDsn(value.get_secret_value())
         return value
+
+    @field_validator("egress_allowed_networks", mode="before")
+    @classmethod
+    def _parse_networks(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        try:
+            return tuple(
+                ipaddress.ip_network(part.strip()) for part in value.split(",") if part.strip()
+            )
+        except ValueError as exc:
+            raise ValueError(f"invalid network in egress allow list: {exc}") from exc
 
     @field_validator("operator_token")
     @classmethod
