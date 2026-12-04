@@ -1,0 +1,12 @@
+[project]
+name = "synitree-sdk"
+version = "0.1.0.dev0"
+description = "Connector SDK for Synitree: the contract external-system adapters implement."
+readme = "README.md"
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"

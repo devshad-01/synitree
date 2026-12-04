@@ -1,0 +1,154 @@
+[project]
+name = "synitree"
+version = "0.1.0.dev0"
+description = "Multi-tenant, bidirectional record-sync engine with honest delivery guarantees."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "fastapi>=0.165.1",
+    "httpx>=0.29.0",
+    "prometheus-client>=0.26.0",
+    "psycopg-pool>=3.3.3",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.9",
+    "starlette>=1.10.0",
+    "structlog>=26.1.0",
+    "synitree-sdk",
+    "typer>=0.29.3",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+synitree = "synitree.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+synitree-sdk = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "deptry>=0.25.1",
+    "hypothesis>=6.170.28",
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "packages/synitree-sdk/src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PIE", "PT",
+    "ASYNC", "S", "BLE", "FBT", "DTZ", "T20", "ERA", "PL", "TRY", "PERF", "RUF",
+]
+ignore = [
+    "PLR0913",  # constructors in the composition root legitimately take many dependencies
+    "TRY003",   # domain errors carry their message at the raise site
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004", "S105", "S106", "FBT"]
+"migrations/**" = ["N999"]
+
+[tool.ruff.lint.flake8-type-checking]
+strict = true
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "explicit-override"]
+mypy_path = ["src", "packages/synitree-sdk/src"]
+packages = ["synitree", "synitree_sdk", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+filterwarnings = ["error"]
+markers = [
+    "integration: needs PostgreSQL (testcontainers or SYNITREE_TEST_* URLs)",
+    "e2e: drives the running application over HTTP",
+    "chaos: randomized fault-injection runs",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["synitree", "synitree_sdk"]
+# The e2e test runs the real CLI in a subprocess; measure it too.
+patch = ["subprocess"]
+# Alembic loads these by path; the migration round-trip test exercises them.
+omit = ["*/platform/db/migrations/*"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
+
+# ---------------------------------------------------------------- deptry
+[tool.deptry]
+known_first_party = ["synitree", "synitree_sdk"]
+extend_exclude = ["tests"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = ["synitree-sdk"]  # imported by connectors from M2
+
+# ---------------------------------------------------------------- import-linter
+[tool.importlinter]
+root_packages = ["synitree", "synitree_sdk"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Top-level layers"
+type = "layers"
+layers = [
+    "synitree.cli",
+    "synitree.bootstrap",
+    "synitree.controlplane | synitree.dataplane | synitree.connectors",
+    "synitree.platform",
+    "synitree.shared",
+]
+
+[[tool.importlinter.contracts]]
+name = "The SDK stands alone"
+type = "forbidden"
+source_modules = ["synitree_sdk"]
+forbidden_modules = ["synitree"]
+
+[[tool.importlinter.contracts]]
+name = "The shared kernel depends on nothing third-party"
+type = "forbidden"
+source_modules = ["synitree.shared"]
+forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "psycopg", "psycopg_pool", "httpx", "structlog", "uvicorn"]
