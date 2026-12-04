@@ -9,25 +9,51 @@ from prometheus_client import CollectorRegistry
 from synitree.bootstrap.build_info import build_info
 from synitree.bootstrap.lifecycle import Service, install_signal_handlers, supervise
 from synitree.bootstrap.services import HttpService, IdleWorker
-from synitree.platform.config import Settings, secret
+from synitree.controlplane.api_keys import repository as api_keys_db
+from synitree.controlplane.api_keys.api import api_keys_router
+from synitree.controlplane.api_keys.service import ApiKeyService, Authenticator
+from synitree.controlplane.tenants import repository as tenants_db
+from synitree.controlplane.tenants.api import tenants_router
+from synitree.controlplane.tenants.service import TenantService
+from synitree.platform.config import ConfigError, Settings, secret
 from synitree.platform.db import migrator
 from synitree.platform.db.pools import Database, lifespan
 from synitree.platform.http.app_factory import create_admin_app, create_api_app
+from synitree.platform.http.auth import operator_dependency, principal_dependency
 from synitree.platform.telemetry.metrics import HttpMetrics
+from synitree.shared.clock import SystemClock
+
+_UNUSED_DSN = "postgresql://unused@localhost/unused"
 
 
-def build_api_app(settings: Settings, metrics: HttpMetrics) -> FastAPI:
-    """The public API. Context routers are registered here as each milestone adds them."""
+def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> FastAPI:
+    """The public API: every context's service wired to its adapters, behind one auth edge."""
+    if db.system is None:
+        raise ConfigError("the API needs SYNITREE_SYSTEM_DATABASE_URL for key lookup")
+    clock = SystemClock()
+    authenticator = Authenticator(api_keys_db.system_scope(db.system), clock)
+    principal = principal_dependency(authenticator.authenticate)
+    operator_token = settings.operator_token
+    operator = operator_dependency(operator_token.get_secret_value() if operator_token else None)
+
+    tenants = TenantService(tenants_db.tenant_scope(db.app), clock)
+    api_keys = ApiKeyService(api_keys_db.tenant_scope(db.app), clock)
+
     return create_api_app(
         version=build_info().version,
         metrics=metrics,
         max_body_bytes=settings.max_body_bytes,
+        routers=[
+            tenants_router(tenants, principal, operator),
+            api_keys_router(api_keys, principal),
+        ],
     )
 
 
 def openapi_document() -> dict[str, Any]:
-    """The contract as the code defines it, independent of the running version."""
-    app = build_api_app(Settings(), HttpMetrics(CollectorRegistry()))
+    """The contract as the code defines it. Pools are built but never opened."""
+    db = Database(_UNUSED_DSN, _UNUSED_DSN, max_size=1)
+    app = build_api_app(Settings(), HttpMetrics(CollectorRegistry()), db)
     app.version = "0"
     return app.openapi()
 
@@ -61,11 +87,11 @@ async def _run(settings: Settings, db: Database, services: list[Service]) -> Non
 
 
 async def serve(settings: Settings) -> None:
-    settings.require("database_url")
+    settings.require("database_url", "system_database_url")
     registry = CollectorRegistry()
     metrics = HttpMetrics(registry)
     db = _database(settings)
-    api = HttpService("api", build_api_app(settings, metrics), settings.http_addr)
+    api = HttpService("api", build_api_app(settings, metrics, db), settings.http_addr)
     await _run(settings, db, [api, _admin(settings, db, registry, metrics)])
 
 

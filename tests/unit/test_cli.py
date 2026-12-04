@@ -39,7 +39,7 @@ def test_invalid_configuration_exits_with_config_code(monkeypatch: pytest.Monkey
 @pytest.mark.parametrize(
     ("args", "missing"),
     [
-        (["serve"], "SYNITREE_DATABASE_URL"),
+        (["serve"], "SYNITREE_DATABASE_URL, SYNITREE_SYSTEM_DATABASE_URL"),
         (["worker"], "SYNITREE_DATABASE_URL, SYNITREE_SYSTEM_DATABASE_URL"),
         (["migrate", "up"], "SYNITREE_MIGRATE_DATABASE_URL"),
     ],

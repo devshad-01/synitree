@@ -11,7 +11,7 @@ from synitree.platform.http.middleware import (
     BodyLimitMiddleware,
     RequestContextMiddleware,
 )
-from synitree.platform.http.problems import install_problem_handlers
+from synitree.platform.http.problems import install_problem_handlers, install_problem_schema
 from synitree.platform.telemetry.metrics import HttpMetrics
 
 API_TITLE = "Synitree API"
@@ -40,6 +40,7 @@ def create_api_app(
             raise ValueError(f"router prefix {router.prefix!r} must start with {API_PREFIX}")
         app.include_router(router)
     install_problem_handlers(app)
+    install_problem_schema(app)
     _install_middleware(app, metrics, max_body_bytes, log_requests=True)
     return app
 

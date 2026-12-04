@@ -30,7 +30,8 @@ All configuration comes from environment variables ([ADR-0020](adr/0020-env-conf
 | Variable | Default | Needed by | Notes |
 |---|---|---|---|
 | `SYNITREE_DATABASE_URL` | — | serve, worker | `synitree_app` role |
-| `SYNITREE_SYSTEM_DATABASE_URL` | — | worker (serve from M1) | `synitree_system` role |
+| `SYNITREE_SYSTEM_DATABASE_URL` | — | serve, worker | `synitree_system` role (API-key lookup, outbox claiming) |
+| `SYNITREE_OPERATOR_TOKEN` | unset | serve | Bearer token for `POST /v1/tenants`, at least 32 chars. Unset disables tenant creation |
 | `SYNITREE_MIGRATE_DATABASE_URL` | — | migrate | `synitree_owner` role |
 | `SYNITREE_HTTP_ADDR` | `127.0.0.1:8080` | serve | Use `0.0.0.0:8080` inside containers |
 | `SYNITREE_ADMIN_ADDR` | `127.0.0.1:9090` | serve, worker | Probes and `/metrics`; never expose publicly |

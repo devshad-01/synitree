@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ENCRYPTION_KEY_BYTES = 32
 MAX_PORT = 65535
+OPERATOR_TOKEN_MIN = 32
 
 
 class ConfigError(Exception):
@@ -56,6 +57,9 @@ class Settings(BaseSettings):
     system_database_url: SecretStr | None = None
     migrate_database_url: SecretStr | None = None
 
+    # Lets an operator create tenants. Unset disables POST /v1/tenants.
+    operator_token: SecretStr | None = None
+
     http_addr: Annotated[ListenAddress, NoDecode] = ListenAddress("127.0.0.1", 8080)
     admin_addr: Annotated[ListenAddress, NoDecode] = ListenAddress("127.0.0.1", 9090)
 
@@ -79,6 +83,13 @@ class Settings(BaseSettings):
     def _check_dsn(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None:
             PostgresDsn(value.get_secret_value())
+        return value
+
+    @field_validator("operator_token")
+    @classmethod
+    def _check_operator_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < OPERATOR_TOKEN_MIN:
+            raise ValueError(f"operator token must be at least {OPERATOR_TOKEN_MIN} characters")
         return value
 
     @field_validator("encryption_keys", mode="before")

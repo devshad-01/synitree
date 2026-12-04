@@ -4,6 +4,7 @@ export SYNITREE_DATABASE_URL ?= postgresql://synitree_app:app_dev_password@127.0
 export SYNITREE_SYSTEM_DATABASE_URL ?= postgresql://synitree_system:system_dev_password@127.0.0.1:5432/synitree
 export SYNITREE_MIGRATE_DATABASE_URL ?= postgresql://synitree_owner:owner_dev_password@127.0.0.1:5432/synitree
 export SYNITREE_LOG_FORMAT ?= console
+export SYNITREE_OPERATOR_TOKEN ?= dev-operator-token-not-for-production
 
 .PHONY: help setup up down reset migrate serve worker test test-unit test-integration test-e2e \
         lint fmt typecheck arch deps openapi audit image ci

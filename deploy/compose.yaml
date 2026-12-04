@@ -7,6 +7,7 @@ x-synitree-env: &synitree-env
   SYNITREE_HTTP_ADDR: 0.0.0.0:8080
   SYNITREE_ADMIN_ADDR: 0.0.0.0:9090
   SYNITREE_LOG_FORMAT: console
+  SYNITREE_OPERATOR_TOKEN: dev-operator-token-not-for-production
 
 x-synitree-app: &synitree-app
   build:

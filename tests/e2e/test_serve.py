@@ -43,6 +43,7 @@ def server(migrated: Dsns) -> Iterator[tuple[str, str, dict[str, str], subproces
     env = {
         **{k: v for k, v in os.environ.items() if not k.startswith("SYNITREE_")},
         "SYNITREE_DATABASE_URL": migrated.app,
+        "SYNITREE_SYSTEM_DATABASE_URL": migrated.system,
         "SYNITREE_HTTP_ADDR": api,
         "SYNITREE_ADMIN_ADDR": admin,
         "SYNITREE_SHUTDOWN_TIMEOUT": "5",

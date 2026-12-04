@@ -25,9 +25,11 @@ See [ADR-0008](adr/0008-rls-force-three-roles-tenant-uow.md). Roles are created 
 |---|---|---|---|
 | `synitree_owner` | Owns the schema | `synitree migrate` only | DDL; subject to RLS on its own tables because of `FORCE` |
 | `synitree_app` | `NOBYPASSRLS` | `serve`, `worker` via `TenantUnitOfWork` | DML on tenant tables, filtered by RLS |
-| `synitree_system` | `BYPASSRLS` | API-key lookup, outbox claiming, tenant creation | Only the few tables explicitly granted to it |
+| `synitree_system` | `BYPASSRLS` | API-key lookup, outbox claiming | Only the few tables explicitly granted to it |
 
-`synitree_system` bypasses RLS, which is safe only because its grants are narrow and reviewed per migration. Today it holds `SELECT, INSERT` on `tenants`; M1 adds `SELECT` on the API-key hash index and M2 adds claim rights on the outbox. A new grant to this role is a security review item ([10-threat-model.md](10-threat-model.md)).
+`synitree_system` bypasses RLS, which is safe only because its grants are narrow and reviewed per migration. Today it holds `SELECT, INSERT` on `tenants` and `SELECT, UPDATE (last_used_at)` on `api_keys`; M2 adds claim rights on the outbox.
+
+Tenant provisioning doesn't need it. The service generates the tenant id first and opens a `TenantUnitOfWork` scoped to that id, so the `tenants` policy's `WITH CHECK` admits exactly the new row, and the tenant and its first API key commit together as `synitree_app`. A new grant to this role is a security review item ([10-threat-model.md](10-threat-model.md)).
 
 Both runtime roles have `idle_in_transaction_session_timeout = 30s`, so a stuck transaction can't hold locks indefinitely.
 

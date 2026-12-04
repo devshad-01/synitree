@@ -1,6 +1,6 @@
 # 04 — API
 
-Status: Conventions, errors and probes implemented (M0); resources land in M1–M5.
+Status: Conventions, errors and probes (M0); tenants, API keys and authentication (M1) implemented. Other resources land in M1–M5.
 
 ## Contract
 
@@ -33,24 +33,25 @@ Interactive docs are served at `/docs` on the API listener.
 | Timestamps | RFC 3339 UTC, e.g. `2026-12-04T10:00:00Z` |
 | Request id | `X-Request-ID` is accepted if it matches `[A-Za-z0-9._-]{1,128}`, otherwise generated; always echoed and included in logs and problem bodies |
 | Body size | 1 MiB by default (`SYNITREE_MAX_BODY_BYTES`). Over-limit bodies get 413, whether declared by `Content-Length` or streamed |
-| Pagination | Cursor-based: `?limit=50&cursor=<opaque>` → `{"items":[...],"next_cursor":"..."}`. Cursors are opaque, signed and tenant-bound |
+| Pagination | Cursor-based: `?limit=50&cursor=<opaque>` → `{"items":[...],"next_cursor":"..."}`. Cursors are opaque base64 of the last row's `(created_at, id)`. They aren't signed: every query that uses one runs under RLS, so a forged cursor can only skip rows the caller can already see |
 | Concurrency | Mutable resources expose `version`; updates require `If-Match: "<version>"`, otherwise 428; a stale version gets 412 |
 | Idempotency | `POST` accepts `Idempotency-Key`; a repeat with the same key and body returns the stored response, a different body returns 409 |
 
-## Authentication (M1)
+## Authentication
 
 ```
-Authorization: Bearer stk_<prefix>_<secret>
+Authorization: Bearer stk_<12 hex prefix>_<43-char secret>
 ```
 
-- Keys are 256-bit random values, shown once at creation. Only `SHA-256(key)` is stored; lookup is by prefix with a constant-time compare.
-- A key belongs to exactly one tenant. The authenticated tenant id becomes the `TenantUnitOfWork` scope for the request, so RLS enforces isolation even if a handler forgets to filter.
-- Missing or invalid credentials return 401 with no hint of which part was wrong.
-- Rate limits are per key, token bucket. Responses carry `RateLimit` / `RateLimit-Policy` headers (IETF draft) and 429 with `Retry-After`.
+- Keys carry 256 bits of randomness and are shown once, at creation. Only `SHA-256(key)` is stored; lookup is by prefix with a constant-time compare.
+- A key belongs to exactly one tenant. The authenticated tenant id becomes the `TenantUnitOfWork` scope for the request, so RLS enforces isolation even if a handler forgets to filter. The id is also bound to every log line as `tenant_id`.
+- Missing, malformed, unknown, wrong and revoked keys all return the same 401 (`detail: "invalid credentials"`, or `"missing credentials"` with no header) and a `WWW-Authenticate: Bearer realm="synitree"` challenge.
+- **Tenants are created by an operator**, not by tenant keys: `POST /v1/tenants` takes `Authorization: Bearer $SYNITREE_OPERATOR_TOKEN` (at least 32 chars). It is disabled (403) when the token is unset. Provisioning writes the tenant and its first API key in one transaction and returns that key's token, so no tenant can exist without a way in.
+- Rate limits (M1, next): per key, token bucket. Responses will carry `RateLimit` / `RateLimit-Policy` headers (IETF draft) and 429 with `Retry-After`.
 
 ## Errors: RFC 9457 problem details
 
-Every error, from any layer, leaves through `platform/http/problems.py`:
+Every error, from any layer, leaves through `platform/http/problems.py`. Each operation lists the problems it can return in the OpenAPI document, typed as the `Problem` schema under `application/problem+json`:
 
 ```json
 {
@@ -85,13 +86,13 @@ Domain code never imports FastAPI; services raise these errors and the edge tran
 
 | Method | Path | Purpose | Milestone |
 |---|---|---|---|
-| POST | `/v1/tenants` | Create tenant (operator credential) | M1 |
-| GET | `/v1/tenant` | The caller's tenant | M1 |
-| POST, GET | `/v1/api-keys` | Issue, list keys | M1 |
-| DELETE | `/v1/api-keys/{id}` | Revoke | M1 |
+| POST | `/v1/tenants` | Create tenant and its first key (operator credential) | M1, implemented |
+| GET | `/v1/tenant` | The caller's tenant | M1, implemented |
+| POST, GET | `/v1/api-keys` | Issue, list keys | M1, implemented |
+| DELETE | `/v1/api-keys/{id}` | Revoke | M1, implemented |
 | POST, GET | `/v1/connections` | Register, list | M1 |
 | GET, PATCH, DELETE | `/v1/connections/{id}` | Read, update, remove | M1 |
-| POST | `/v1/connections/{id}/test` | Check credentials and reachability | M1 |
+| POST | `/v1/connections/{id}/test` | Check credentials and reachability | M2 (needs connectors) |
 | POST, GET | `/v1/sync-pairs` | Create, list | M1 |
 | GET, PATCH, DELETE | `/v1/sync-pairs/{id}` | Read, update, remove | M1 |
 | POST | `/v1/sync-pairs/{id}:pause`, `:resume` | State changes | M1 |
