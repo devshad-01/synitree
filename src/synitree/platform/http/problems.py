@@ -8,6 +8,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from synitree.shared import errors
@@ -22,13 +23,57 @@ _DOMAIN_STATUS: dict[type[errors.SynitreeError], HTTPStatus] = {
     errors.ForbiddenError: HTTPStatus.FORBIDDEN,
     errors.RateLimitedError: HTTPStatus.TOO_MANY_REQUESTS,
     errors.UnavailableError: HTTPStatus.SERVICE_UNAVAILABLE,
+    errors.PreconditionFailedError: HTTPStatus.PRECONDITION_FAILED,
+    errors.PreconditionRequiredError: HTTPStatus.PRECONDITION_REQUIRED,
 }
+
+_CHALLENGE = {"WWW-Authenticate": 'Bearer realm="synitree"'}
 
 _STATUS_CODES = {
     HTTPStatus.NOT_FOUND: "not_found",
     HTTPStatus.METHOD_NOT_ALLOWED: "method_not_allowed",
     HTTPStatus.CONTENT_TOO_LARGE: "body_too_large",
 }
+
+
+class FieldError(BaseModel):
+    location: list[str | int]
+    message: str
+    type: str
+
+
+class Problem(BaseModel):
+    """RFC 9457 problem details, as every error response is shaped."""
+
+    type: str = "about:blank"
+    title: str
+    status: int
+    code: str
+    detail: str | None = None
+    request_id: str | None = None
+    errors: list[FieldError] | None = None
+
+
+def problem_responses(*statuses: HTTPStatus) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI `responses` entries for the problems an operation can return."""
+    content = {PROBLEM_JSON: {"schema": {"$ref": "#/components/schemas/Problem"}}}
+    return {status.value: {"description": status.phrase, "content": content} for status in statuses}
+
+
+def install_problem_schema(app: FastAPI) -> None:
+    """Registers `Problem` in the OpenAPI components that `problem_responses` refers to."""
+    generate = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            schema = generate()
+            problem_schema = Problem.model_json_schema(ref_template="#/components/schemas/{model}")
+            components = schema.setdefault("components", {}).setdefault("schemas", {})
+            components.update(problem_schema.pop("$defs", {}))
+            components["Problem"] = problem_schema
+        return app.openapi_schema or {}
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
 def problem(
@@ -62,7 +107,9 @@ def status_for(exc: errors.SynitreeError) -> HTTPStatus:
 def install_problem_handlers(app: FastAPI) -> None:
     async def domain_error(_: Request, exc: Exception) -> JSONResponse:
         exc = cast("errors.SynitreeError", exc)
-        return problem(status_for(exc), exc.code, exc.detail)
+        status = status_for(exc)
+        headers = _CHALLENGE if status is HTTPStatus.UNAUTHORIZED else None
+        return problem(status, exc.code, exc.detail, headers=headers)
 
     async def http_error(_: Request, exc: Exception) -> JSONResponse:
         exc = cast("StarletteHTTPException", exc)

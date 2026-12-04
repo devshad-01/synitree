@@ -37,3 +37,11 @@ class RateLimitedError(SynitreeError):
 
 class UnavailableError(SynitreeError):
     code = "unavailable"
+
+
+class PreconditionFailedError(SynitreeError):
+    code = "precondition_failed"
+
+
+class PreconditionRequiredError(SynitreeError):
+    code = "precondition_required"
