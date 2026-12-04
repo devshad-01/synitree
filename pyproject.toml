@@ -27,6 +27,9 @@ dependencies = [
 [project.scripts]
 synitree = "synitree.cli:main"
 
+[project.entry-points."synitree.connectors"]
+fake = "synitree.connectors.fake:FakeConnector"
+
 [build-system]
 requires = ["uv_build>=0.9,<1"]
 build-backend = "uv_build"
@@ -71,6 +74,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "S105", "S106", "FBT"]
 "migrations/**" = ["N999"]
+"packages/synitree-sdk/src/synitree_sdk/testing/**" = ["S101"]
 
 [tool.ruff.lint.flake8-type-checking]
 strict = true
@@ -121,7 +125,8 @@ exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
 # ---------------------------------------------------------------- deptry
 [tool.deptry]
 known_first_party = ["synitree", "synitree_sdk"]
-extend_exclude = ["tests"]
+# The SDK's conformance suite needs pytest through the SDK's own `testing` extra.
+extend_exclude = ["tests", "packages/synitree-sdk/src/synitree_sdk/testing"]
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["synitree-sdk"]  # imported by connectors from M2

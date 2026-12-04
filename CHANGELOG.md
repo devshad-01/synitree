@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added — connector SDK
+
+- `synitree-sdk` contract: `Connector` protocol, `Record`, `ChangeQuery`, `Capabilities`, `ConnectorContext`, and the error taxonomy. Still no runtime dependencies.
+- The core owns the poll cursor: connectors answer "records after this point, oldest first".
+- `fake` connector: an in-memory system with injectable faults (`fail_before`, apply-then-lose-the-response, rate limit, permanent, auth). Installed as a test-only connector.
+- A conformance suite every connector must pass. The fake passes it with idempotency keys, with sync keys only, and with every record sharing one timestamp.
+- `ConnectorRegistry`: entry-point discovery that validates each connector at start-up.
+
 ### Added — rate limits; control plane complete
 
 - Token-bucket rate limits per API key and per tenant (`SYNITREE_RATE_LIMIT_PER_KEY`, `SYNITREE_RATE_LIMIT_PER_TENANT`), with `429` + `Retry-After` and the IETF `RateLimit` / `RateLimit-Policy` headers.

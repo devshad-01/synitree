@@ -1641,6 +1641,19 @@ name = "synitree-sdk"
 version = "0.1.0.dev0"
 source = { editable = "packages/synitree-sdk" }
 
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=9" },
+    { name = "pytest-asyncio", marker = "extra == 'testing'", specifier = ">=1" },
+]
+provides-extras = ["testing"]
+
 [[package]]
 name = "testcontainers"
 version = "4.15.0"
