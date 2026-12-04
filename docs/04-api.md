@@ -1,0 +1,130 @@
+# 04 — API
+
+Status: Conventions, errors and probes implemented (M0); resources land in M1–M5.
+
+## Contract
+
+The API is defined in code with FastAPI and Pydantic v2. The generated OpenAPI 3.1 document is committed as [`api/openapi.json`](../api/openapi.json), and `tests/contract/test_openapi_snapshot.py` fails whenever the code's contract and the committed file differ ([ADR-0006](adr/0006-fastapi-code-first-openapi-snapshot.md)). Regenerate with `make openapi`. Every contract change therefore shows up as a reviewable diff.
+
+Interactive docs are served at `/docs` on the API listener.
+
+## Listeners
+
+| Listener | Default | Serves |
+|---|---|---|
+| API | `SYNITREE_HTTP_ADDR=127.0.0.1:8080` | `/v1/...`, `/docs`, `/openapi.json` |
+| Admin | `SYNITREE_ADMIN_ADDR=127.0.0.1:9090` | `/livez`, `/readyz`, `/metrics` |
+
+| Probe | Meaning | Checks dependencies? |
+|---|---|---|
+| `GET /livez` | The process is running | No. A database outage must not restart pods |
+| `GET /readyz` | Ready for traffic: `{"status":"ready","checks":{"database":"ok"}}`, or 503 with `"failing"` | Yes, `SELECT 1` with a 2 s timeout |
+| `GET /metrics` | Prometheus text format | n/a |
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Versioning | URL prefix `/v1`. Breaking changes mean `/v2`; additive changes don't |
+| Router prefixes | Each context router declares its full prefix, e.g. `APIRouter(prefix="/v1/tenants")`. The app factory rejects routers that don't start with `/v1`. FastAPI includes routers lazily, so only a router's own prefix reaches the route template that metrics and logs are labelled by |
+| Media type | `application/json`; errors `application/problem+json` |
+| Naming | `snake_case` fields; plural resource nouns |
+| IDs | UUID strings |
+| Timestamps | RFC 3339 UTC, e.g. `2026-12-04T10:00:00Z` |
+| Request id | `X-Request-ID` is accepted if it matches `[A-Za-z0-9._-]{1,128}`, otherwise generated; always echoed and included in logs and problem bodies |
+| Body size | 1 MiB by default (`SYNITREE_MAX_BODY_BYTES`). Over-limit bodies get 413, whether declared by `Content-Length` or streamed |
+| Pagination | Cursor-based: `?limit=50&cursor=<opaque>` → `{"items":[...],"next_cursor":"..."}`. Cursors are opaque, signed and tenant-bound |
+| Concurrency | Mutable resources expose `version`; updates require `If-Match: "<version>"`, otherwise 428; a stale version gets 412 |
+| Idempotency | `POST` accepts `Idempotency-Key`; a repeat with the same key and body returns the stored response, a different body returns 409 |
+
+## Authentication (M1)
+
+```
+Authorization: Bearer stk_<prefix>_<secret>
+```
+
+- Keys are 256-bit random values, shown once at creation. Only `SHA-256(key)` is stored; lookup is by prefix with a constant-time compare.
+- A key belongs to exactly one tenant. The authenticated tenant id becomes the `TenantUnitOfWork` scope for the request, so RLS enforces isolation even if a handler forgets to filter.
+- Missing or invalid credentials return 401 with no hint of which part was wrong.
+- Rate limits are per key, token bucket. Responses carry `RateLimit` / `RateLimit-Policy` headers (IETF draft) and 429 with `Retry-After`.
+
+## Errors: RFC 9457 problem details
+
+Every error, from any layer, leaves through `platform/http/problems.py`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "not_found",
+  "detail": "sync pair 6f0c… does not exist",
+  "request_id": "64f6e4d6d5b444a8a02bb535d5f40cb9"
+}
+```
+
+`type` is `about:blank`, so `title` is the HTTP status phrase. `code` is the stable, machine-readable member clients switch on. Validation failures add `errors: [{location, message, type}]`.
+
+| Domain error (`synitree.shared.errors`) | Status | `code` |
+|---|---|---|
+| `ValidationFailedError` | 422 | `validation_failed` |
+| `UnauthenticatedError` | 401 | `unauthenticated` |
+| `ForbiddenError` | 403 | `forbidden` |
+| `NotFoundError` | 404 | `not_found` |
+| `ConflictError` | 409 | `conflict` |
+| `RateLimitedError` | 429 | `rate_limited` |
+| `UnavailableError` | 503 | `unavailable` |
+| Request schema mismatch | 422 | `validation_failed` |
+| Unknown route / wrong method | 404 / 405 | `not_found` / `method_not_allowed` |
+| Body over limit | 413 | `body_too_large` |
+| Anything unhandled | 500 | `internal`. Details are logged, never returned |
+
+Domain code never imports FastAPI; services raise these errors and the edge translates them ([15-code-architecture.md](15-code-architecture.md)).
+
+## Resources (planned)
+
+| Method | Path | Purpose | Milestone |
+|---|---|---|---|
+| POST | `/v1/tenants` | Create tenant (operator credential) | M1 |
+| GET | `/v1/tenant` | The caller's tenant | M1 |
+| POST, GET | `/v1/api-keys` | Issue, list keys | M1 |
+| DELETE | `/v1/api-keys/{id}` | Revoke | M1 |
+| POST, GET | `/v1/connections` | Register, list | M1 |
+| GET, PATCH, DELETE | `/v1/connections/{id}` | Read, update, remove | M1 |
+| POST | `/v1/connections/{id}/test` | Check credentials and reachability | M1 |
+| POST, GET | `/v1/sync-pairs` | Create, list | M1 |
+| GET, PATCH, DELETE | `/v1/sync-pairs/{id}` | Read, update, remove | M1 |
+| POST | `/v1/sync-pairs/{id}:pause`, `:resume` | State changes | M1 |
+| GET | `/v1/sync-pairs/{id}/deliveries` | Outbox rows and attempts | M3 |
+| POST | `/v1/deliveries/{id}:replay` | Replay a dead delivery | M3 |
+| POST | `/v1/sync-pairs/{id}/deliveries:replay` | Bulk replay with filters | M3 |
+| POST | `/v1/webhooks/{connection_id}` | Signed inbound webhook | M4 |
+| GET | `/v1/sync-pairs/{id}/conflicts` | Open conflicts | M4 |
+| POST | `/v1/conflicts/{id}:resolve` | Choose side or supply merged fields | M4 |
+| GET | `/v1/sync-pairs/{id}/drift` | Latest drift report | M5 |
+
+Custom actions use the `:verb` suffix (Google AIP-136 style) instead of overloading `PATCH`.
+
+## Example: create a sync pair (M1)
+
+```http
+POST /v1/sync-pairs
+Authorization: Bearer stk_ab12cd34_…
+Idempotency-Key: 7d1c…
+Content-Type: application/json
+
+{
+  "side_a": {"connection_id": "…", "entity": "issue"},
+  "side_b": {"connection_id": "…", "entity": "user_story"},
+  "direction": "both",
+  "conflict_policy": "merge_then_manual",
+  "delete_policy": "tombstone",
+  "mapping": {"fields": [{"a": "title", "b": "subject"}]}
+}
+```
+
+```http
+HTTP/1.1 201 Created
+Location: /v1/sync-pairs/3b9e…
+ETag: "1"
+```
