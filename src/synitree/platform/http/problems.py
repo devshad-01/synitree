@@ -109,7 +109,13 @@ def install_problem_handlers(app: FastAPI) -> None:
         exc = cast("errors.SynitreeError", exc)
         status = status_for(exc)
         headers = _CHALLENGE if status is HTTPStatus.UNAUTHORIZED else None
-        return problem(status, exc.code, exc.detail, headers=headers)
+        if not exc.issues:
+            return problem(status, exc.code, exc.detail, headers=headers)
+        issues = [
+            {"location": ["body", *i.location], "message": i.message, "type": exc.code}
+            for i in exc.issues
+        ]
+        return problem(status, exc.code, exc.detail, headers=headers, errors=issues)
 
     async def http_error(_: Request, exc: Exception) -> JSONResponse:
         exc = cast("StarletteHTTPException", exc)
