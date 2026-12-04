@@ -25,7 +25,7 @@ Teams run many tools that hold the same data: issues in one tracker, stories on 
 
 | | What | Where to look |
 |---|---|---|
-| 🔒 | **Tenant isolation enforced by PostgreSQL, not by remembering a `WHERE`.** Row-level security with `FORCE`, three database roles, and a unit of work that scopes each transaction. An unscoped query sees zero rows, and the scope can't leak between pooled connections | [migration](src/synitree/platform/db/migrations/versions/0001_tenants.py) · [unit of work](src/synitree/platform/db/unit_of_work.py) · [isolation tests](tests/integration/test_tenant_isolation.py) |
+| 🔒 | **Tenant isolation enforced by PostgreSQL, not by remembering a `WHERE`.** Row-level security with `FORCE`, three database roles, and a unit of work that scopes each transaction. An unscoped query sees zero rows, the scope can't leak between pooled connections, and composite foreign keys stop even a reference from crossing tenants | [migration](src/synitree/platform/db/migrations/versions/0001_tenants.py) · [unit of work](src/synitree/platform/db/unit_of_work.py) · [isolation tests](tests/integration/test_tenant_isolation.py) · [composite FK](src/synitree/platform/db/migrations/versions/0004_sync_pairs.py) |
 | 🔐 | **Envelope encryption for third-party credentials.** AES-256-GCM with a fresh key per secret, wrapped by a rotating keyring. Each ciphertext is bound to its tenant and row, so a blob copied anywhere else won't decrypt | [envelope.py](src/synitree/platform/crypto/envelope.py) · [tests](tests/unit/test_envelope.py) |
 | 🛡️ | **SSRF defence for customer-supplied URLs.** Every address a host resolves to is checked: private ranges, cloud metadata, IPv4-mapped IPv6, 6to4, Teredo, and numeric tricks like `https://2130706433/` | [policy.py](src/synitree/platform/egress/policy.py) · [tests](tests/unit/test_egress.py) |
 | 🔁 | **Optimistic concurrency over HTTP.** `ETag` / `If-Match` on every mutable resource: 428 without a version, 412 on a stale one | [concurrency.py](src/synitree/platform/http/concurrency.py) |
@@ -126,7 +126,8 @@ Tests run against the same database roles and security policies as production, b
 - [x] **Foundation:** CLI roles, supervisor, config, structured logging, Postgres roles and RLS, migrations, HTTP edge, probes, metrics, CI
 - [x] **Tenants and API keys:** operator provisioning, hashed bearer keys, revocation
 - [x] **Connections:** encrypted credentials, SSRF-checked URLs, optimistic concurrency
-- [ ] **Sync pairs and rate limits:** finishes the control plane
+- [x] **Sync pairs:** validated mappings, pause and resume, same-tenant references enforced by composite foreign keys
+- [ ] **Rate limits:** finishes the control plane
 - [ ] **One-way sync:** connector SDK, polling, identity map, outbox delivery (Gitea → Taiga)
 - [ ] **Reliability:** leases, fencing, retries, dead-letter queue, chaos harness
 - [ ] **Two-way sync:** webhooks, loop prevention, three-way merge

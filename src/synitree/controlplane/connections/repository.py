@@ -140,7 +140,14 @@ class PgConnectionRepository:
         return cur.rowcount == 1
 
     async def delete(self, connection_id: uuid.UUID) -> bool:
-        cur = await self._conn.execute("DELETE FROM connections WHERE id = %s", (connection_id,))
+        try:
+            cur = await self._conn.execute(
+                "DELETE FROM connections WHERE id = %s", (connection_id,)
+            )
+        except errors.ForeignKeyViolation as exc:
+            raise ConflictError(
+                "the connection is used by a sync pair; delete the pair first"
+            ) from exc
         return cur.rowcount == 1
 
 

@@ -1,6 +1,6 @@
 # 04 — API
 
-Status: Conventions, errors and probes (M0); tenants, API keys, authentication and connections (M1) implemented. Other resources land in M1–M5.
+Status: Conventions, errors and probes (M0); tenants, API keys, authentication, connections and sync pairs (M1) implemented. Other resources land in M1–M5.
 
 ## Contract
 
@@ -110,9 +110,9 @@ Domain code never imports FastAPI; services raise these errors and the edge tran
 | POST, GET | `/v1/connections` | Register, list | M1, implemented |
 | GET, PATCH, DELETE | `/v1/connections/{id}` | Read, update, remove | M1, implemented |
 | POST | `/v1/connections/{id}/test` | Check credentials and reachability | M2 (needs connectors) |
-| POST, GET | `/v1/sync-pairs` | Create, list | M1 |
-| GET, PATCH, DELETE | `/v1/sync-pairs/{id}` | Read, update, remove | M1 |
-| POST | `/v1/sync-pairs/{id}:pause`, `:resume` | State changes | M1 |
+| POST, GET | `/v1/sync-pairs` | Create, list | M1, implemented |
+| GET, PATCH, DELETE | `/v1/sync-pairs/{id}` | Read, update, remove | M1, implemented |
+| POST | `/v1/sync-pairs/{id}:pause`, `:resume` | State changes; idempotent | M1, implemented |
 | GET | `/v1/sync-pairs/{id}/deliveries` | Outbox rows and attempts | M3 |
 | POST | `/v1/deliveries/{id}:replay` | Replay a dead delivery | M3 |
 | POST | `/v1/sync-pairs/{id}/deliveries:replay` | Bulk replay with filters | M3 |
@@ -121,7 +121,18 @@ Domain code never imports FastAPI; services raise these errors and the edge tran
 | POST | `/v1/conflicts/{id}:resolve` | Choose side or supply merged fields | M4 |
 | GET | `/v1/sync-pairs/{id}/drift` | Latest drift report | M5 |
 
-Custom actions use the `:verb` suffix (Google AIP-136 style) instead of overloading `PATCH`.
+Custom actions use the `:verb` suffix (Google AIP-136 style) instead of overloading `PATCH`. Routes declare the id as `{pair_id:uuid}` so the converter stops at the colon; a malformed id therefore gets 404 rather than 422.
+
+A rejected mapping returns every issue at once, located by path:
+
+```json
+{
+  "status": 422, "code": "validation_failed", "detail": "the mapping is invalid",
+  "errors": [
+    {"location": ["body", "mapping", "fields", 0, "transform"], "message": "'lower' isn't reversible; set a one-way direction", "type": "validation_failed"}
+  ]
+}
+```
 
 ## Example: create a sync pair (M1)
 

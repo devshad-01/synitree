@@ -15,6 +15,9 @@ from synitree.controlplane.api_keys.service import ApiKeyService, Authenticator
 from synitree.controlplane.connections import repository as connections_db
 from synitree.controlplane.connections.api import connections_router
 from synitree.controlplane.connections.service import ConnectionService
+from synitree.controlplane.sync_pairs import repository as sync_pairs_db
+from synitree.controlplane.sync_pairs.api import sync_pairs_router
+from synitree.controlplane.sync_pairs.service import SyncPairService
 from synitree.controlplane.tenants import repository as tenants_db
 from synitree.controlplane.tenants.api import tenants_router
 from synitree.controlplane.tenants.service import TenantService
@@ -48,6 +51,7 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
     tenants = TenantService(tenants_db.tenant_scope(db.app), clock)
     api_keys = ApiKeyService(api_keys_db.tenant_scope(db.app), clock)
     connections = ConnectionService(connections_db.tenant_scope(db.app), keyring, egress, clock)
+    sync_pairs = SyncPairService(sync_pairs_db.tenant_scope(db.app), clock)
 
     return create_api_app(
         version=build_info().version,
@@ -57,6 +61,7 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
             tenants_router(tenants, principal, operator),
             api_keys_router(api_keys, principal),
             connections_router(connections, principal),
+            sync_pairs_router(sync_pairs, principal),
         ],
     )
 

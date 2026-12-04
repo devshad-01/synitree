@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added — sync pairs
+
+- `/v1/sync-pairs`: create, list, get, update with `If-Match`, delete, and idempotent `:pause` / `:resume`.
+- Mapping validation in the shared kernel: collects every structural issue and returns them in the problem's `errors`, each with its location.
+- Migration `0004`: `sync_pairs` with forced RLS and composite `(tenant_id, connection)` foreign keys, so a cross-tenant reference is impossible at the database level.
+- Deleting a connection that a pair still uses returns 409; deleting a tenant cascades cleanly.
+- Domain errors can now carry structured `issues`.
+
 ### Added — connections
 
 - `/v1/connections`: create, list, get, update and delete, with `ETag` / `If-Match` concurrency (428 without, 412 when stale).

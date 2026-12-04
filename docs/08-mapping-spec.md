@@ -1,6 +1,6 @@
 # 08 — Mapping spec
 
-Status: Design — lands in M2 (one-way); reverse mappings are exercised in M4.
+Status: Structural validation implemented (M1, `synitree/shared/mapping.py`); schema checks and execution land in M2; reverse mappings are exercised in M4.
 
 A sync pair's `mapping` says how a record on side A becomes a record on side B and back. It is data (JSON in `sync_pairs.mapping`), validated when the pair is saved, and executed by a pure function in `dataplane/mapping`. No user code runs inside Synitree.
 
@@ -61,7 +61,9 @@ CEL expressions for computed fields are a possible later extension ([14-roadmap.
 
 ## Validation at save time
 
-When a pair is created or updated, the mapping is checked against both connectors' `EntitySchema` ([07-connector-sdk.md](07-connector-sdk.md)):
+**Implemented now (structure).** Every create or update, including a direction change on its own, parses the mapping with `parse_mapping(raw, pair_direction)` and collects every issue before failing: unknown keys, path syntax, known transforms, reversibility of fields that flow both ways, one-to-one value tables, `else` only on one-way fields, field directions that don't contradict the pair's, defined lookups, duplicate canonical names and destinations, and required fields that are mapped or defaulted. The parser lives in the shared kernel because it is the contract between the control plane (validation) and the data plane (execution).
+
+**With connectors (M2),** the mapping is also checked against both connectors' `EntitySchema` ([07-connector-sdk.md](07-connector-sdk.md)):
 
 1. Every path exists on its side, and its type is compatible with the transform.
 2. `both` fields use reversible transforms and bijective value tables.

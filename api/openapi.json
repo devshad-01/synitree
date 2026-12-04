@@ -85,6 +85,16 @@
         "title": "ApiKeyPage",
         "type": "object"
       },
+      "ConflictPolicy": {
+        "enum": [
+          "merge_then_manual",
+          "prefer_a",
+          "prefer_b",
+          "last_writer_wins"
+        ],
+        "title": "ConflictPolicy",
+        "type": "string"
+      },
       "ConnectionOut": {
         "properties": {
           "base_url": {
@@ -233,6 +243,43 @@
         "title": "CreateConnection",
         "type": "object"
       },
+      "CreateSyncPair": {
+        "properties": {
+          "conflict_policy": {
+            "$ref": "#/components/schemas/ConflictPolicy",
+            "default": "merge_then_manual"
+          },
+          "delete_policy": {
+            "$ref": "#/components/schemas/DeletePolicy",
+            "default": "tombstone"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "How records map between the sides. See docs/08-mapping-spec.md.",
+            "title": "Mapping",
+            "type": "object"
+          },
+          "side_a": {
+            "$ref": "#/components/schemas/SideIn"
+          },
+          "side_b": {
+            "$ref": "#/components/schemas/SideIn"
+          }
+        },
+        "required": [
+          "side_a",
+          "side_b",
+          "direction",
+          "mapping"
+        ],
+        "title": "CreateSyncPair",
+        "type": "object"
+      },
       "CreateTenant": {
         "properties": {
           "api_key_name": {
@@ -254,6 +301,24 @@
         ],
         "title": "CreateTenant",
         "type": "object"
+      },
+      "DeletePolicy": {
+        "enum": [
+          "propagate",
+          "ignore",
+          "tombstone"
+        ],
+        "title": "DeletePolicy",
+        "type": "string"
+      },
+      "Direction": {
+        "enum": [
+          "a_to_b",
+          "b_to_a",
+          "both"
+        ],
+        "title": "Direction",
+        "type": "string"
       },
       "FieldError": {
         "properties": {
@@ -435,6 +500,147 @@
         "title": "ProvisionedTenantOut",
         "type": "object"
       },
+      "SideIn": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "entity": {
+            "examples": [
+              "issue"
+            ],
+            "pattern": "^[a-z][a-z0-9_]{0,62}$",
+            "title": "Entity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "entity"
+        ],
+        "title": "SideIn",
+        "type": "object"
+      },
+      "SideOut": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "entity": {
+            "title": "Entity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "entity"
+        ],
+        "title": "SideOut",
+        "type": "object"
+      },
+      "State": {
+        "enum": [
+          "active",
+          "paused"
+        ],
+        "title": "State",
+        "type": "string"
+      },
+      "SyncPairOut": {
+        "properties": {
+          "conflict_policy": {
+            "$ref": "#/components/schemas/ConflictPolicy"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delete_policy": {
+            "$ref": "#/components/schemas/DeletePolicy"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Mapping",
+            "type": "object"
+          },
+          "side_a": {
+            "$ref": "#/components/schemas/SideOut"
+          },
+          "side_b": {
+            "$ref": "#/components/schemas/SideOut"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "side_a",
+          "side_b",
+          "direction",
+          "mapping",
+          "conflict_policy",
+          "delete_policy",
+          "state",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SyncPairOut",
+        "type": "object"
+      },
+      "SyncPairPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SyncPairOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "SyncPairPage",
+        "type": "object"
+      },
       "TenantOut": {
         "properties": {
           "created_at": {
@@ -520,6 +726,58 @@
           }
         },
         "title": "UpdateConnection",
+        "type": "object"
+      },
+      "UpdateSyncPair": {
+        "description": "Fields left out stay as they are. The two sides can't be changed.",
+        "properties": {
+          "conflict_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delete_policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeletePolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapping": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How records map between the sides. See docs/08-mapping-spec.md.",
+            "title": "Mapping"
+          }
+        },
+        "title": "UpdateSyncPair",
         "type": "object"
       }
     },
@@ -913,6 +1171,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -1122,6 +1390,525 @@
         "summary": "Update",
         "tags": [
           "connections"
+        ]
+      }
+    },
+    "/v1/sync-pairs": {
+      "get": {
+        "operationId": "list_pairs_v1_sync_pairs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "List Pairs",
+        "tags": [
+          "sync pairs"
+        ]
+      },
+      "post": {
+        "operationId": "create_v1_sync_pairs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSyncPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Create",
+        "tags": [
+          "sync pairs"
+        ]
+      }
+    },
+    "/v1/sync-pairs/{pair_id}": {
+      "delete": {
+        "operationId": "delete_v1_sync_pairs__pair_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Delete",
+        "tags": [
+          "sync pairs"
+        ]
+      },
+      "get": {
+        "operationId": "get_v1_sync_pairs__pair_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Get",
+        "tags": [
+          "sync pairs"
+        ]
+      },
+      "patch": {
+        "operationId": "update_v1_sync_pairs__pair_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag being updated, e.g. `\"3\"`",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ETag being updated, e.g. `\"3\"`",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSyncPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Update",
+        "tags": [
+          "sync pairs"
+        ]
+      }
+    },
+    "/v1/sync-pairs/{pair_id}:pause": {
+      "post": {
+        "description": "Stops new work for the pair. Pausing a paused pair changes nothing.",
+        "operationId": "pause_v1_sync_pairs__pair_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Pause",
+        "tags": [
+          "sync pairs"
+        ]
+      }
+    },
+    "/v1/sync-pairs/{pair_id}:resume": {
+      "post": {
+        "description": "Starts the pair again. Resuming an active pair changes nothing.",
+        "operationId": "resume_v1_sync_pairs__pair_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pair_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pair Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPairOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          }
+        ],
+        "summary": "Resume",
+        "tags": [
+          "sync pairs"
         ]
       }
     },

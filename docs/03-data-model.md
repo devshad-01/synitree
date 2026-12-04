@@ -1,6 +1,6 @@
 # 03 — Data model
 
-Status: `tenants` (M0), `api_keys` and `connections` (M1) implemented; other tables designed, landing M1–M5.
+Status: `tenants` (M0), `api_keys`, `connections` and `sync_pairs` (M1) implemented; other tables designed, landing M1–M5.
 
 ## Conventions
 
@@ -95,20 +95,27 @@ Authentication runs before a tenant is known, so lookup by `prefix` uses `synitr
 
 No grant to `synitree_system`. A tenant may hold at most 100 connections; creation locks the tenant row (`SELECT … FOR UPDATE`) before counting, so concurrent requests can't overshoot the limit.
 
-### `sync_pairs` (M1)
+### `sync_pairs` (M1, implemented)
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
+| id | uuid PK | UUIDv7 |
 | tenant_id | uuid FK | |
-| side_a, side_b | uuid FK connections | |
-| entity_a, entity_b | text | e.g. `issue` ↔ `user_story` |
+| side_a, side_b | uuid | Composite FKs `(tenant_id, side_x) → connections (tenant_id, id)`; see below |
+| entity_a, entity_b | text | Lowercase identifiers, e.g. `issue` ↔ `user_story`. Sides are immutable after creation |
 | direction | text | `a_to_b` \| `b_to_a` \| `both` |
-| mapping | jsonb | [08-mapping-spec.md](08-mapping-spec.md); validated on write |
+| mapping | jsonb | [08-mapping-spec.md](08-mapping-spec.md); structure validated on every write |
 | conflict_policy | text | `merge_then_manual` \| `prefer_a` \| `prefer_b` \| `last_writer_wins` |
 | delete_policy | text | `propagate` \| `ignore` \| `tombstone` |
 | state | text | `active` \| `paused` |
 | version | int | Optimistic concurrency for API updates (`If-Match`) |
+
+Constraints worth knowing:
+
+- **Same-tenant references are enforced by the database.** PostgreSQL runs foreign-key checks without row-level security, so a plain `REFERENCES connections(id)` would accept another tenant's connection id. `connections` carries `UNIQUE (tenant_id, id)`, and both sides reference `(tenant_id, id)`, so a cross-tenant reference can't exist even if the service check were skipped. `tests/integration/test_sync_pairs_api.py` proves this with a raw insert.
+- The FKs use `NO ACTION`, checked at statement end, not `RESTRICT`. Deleting a connection that a pair uses fails (the API returns 409), while deleting a tenant cascades through connections and pairs in one statement.
+- `UNIQUE (tenant_id, side_a, entity_a, side_b, entity_b)` plus a service check for the swapped order: the same two sides can't be paired twice in either direction.
+- At most 200 pairs per tenant, exact under concurrency via the same tenant-row lock as connections.
 
 ### `poll_cursors` (M2)
 

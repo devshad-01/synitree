@@ -79,7 +79,7 @@ def connections_router(service: ConnectionService, principal: PrincipalDependenc
     @router.delete(
         "/{connection_id}",
         status_code=status.HTTP_204_NO_CONTENT,
-        responses=problem_responses(HTTPStatus.NOT_FOUND),
+        responses=problem_responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
     )
     async def delete(connection_id: uuid.UUID, caller: Caller) -> None:
         await service.delete(caller, connection_id)
