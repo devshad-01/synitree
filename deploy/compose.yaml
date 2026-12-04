@@ -1,0 +1,69 @@
+name: synitree
+
+x-synitree-env: &synitree-env
+  SYNITREE_DATABASE_URL: postgresql://synitree_app:app_dev_password@postgres:5432/synitree
+  SYNITREE_SYSTEM_DATABASE_URL: postgresql://synitree_system:system_dev_password@postgres:5432/synitree
+  SYNITREE_MIGRATE_DATABASE_URL: postgresql://synitree_owner:owner_dev_password@postgres:5432/synitree
+  SYNITREE_HTTP_ADDR: 0.0.0.0:8080
+  SYNITREE_ADMIN_ADDR: 0.0.0.0:9090
+  SYNITREE_LOG_FORMAT: console
+
+x-synitree-app: &synitree-app
+  build:
+    context: ..
+  environment: *synitree-env
+  healthcheck:
+    test: ["CMD", "synitree", "healthcheck"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: synitree
+    ports:
+      - "127.0.0.1:${SYNITREE_PG_PORT:-5432}:5432"
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d synitree"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build:
+      context: ..
+    command: ["migrate", "up"]
+    environment: *synitree-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: [app]
+
+  serve:
+    <<: *synitree-app
+    command: ["serve"]
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: [app]
+
+  worker:
+    <<: *synitree-app
+    command: ["worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: [app]
+
+volumes:
+  pgdata:
