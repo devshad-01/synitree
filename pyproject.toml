@@ -153,3 +153,27 @@ name = "The shared kernel depends on nothing third-party"
 type = "forbidden"
 source_modules = ["synitree.shared"]
 forbidden_modules = ["fastapi", "starlette", "pydantic", "pydantic_settings", "psycopg", "psycopg_pool", "httpx", "structlog", "uvicorn"]
+
+[[tool.importlinter.contracts]]
+name = "Layers inside every control-plane context"
+type = "layers"
+containers = [
+    "synitree.controlplane.tenants",
+    "synitree.controlplane.api_keys",
+    "synitree.controlplane.connections",
+    "synitree.controlplane.sync_pairs",
+]
+layers = ["api", "schemas", "repository | service", "ports", "domain"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Domain and use cases stay free of frameworks and infrastructure"
+type = "forbidden"
+source_modules = [
+    "synitree.controlplane.*.domain",
+    "synitree.controlplane.*.ports",
+    "synitree.controlplane.*.service",
+]
+forbidden_modules = [
+    "fastapi", "starlette", "pydantic", "psycopg", "psycopg_pool", "httpx", "synitree.platform",
+]
