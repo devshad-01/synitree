@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added — mapping execution
+
+- `dataplane/mapping`: every built-in transform, `to_canonical` and `from_canonical` (value tables, lookups, dotted paths, defaults, required fields), and canonical JSON with SHA-256 hashing.
+- Property tests: every reversible transform round-trips on canonical inputs, and any identity mapping round-trips through the destination.
+- A parity test keeps the executor and the validator in agreement on transform names and reversibility.
+
 ### Added — connector SDK
 
 - `synitree-sdk` contract: `Connector` protocol, `Record`, `ChangeQuery`, `Capabilities`, `ConnectorContext`, and the error taxonomy. Still no runtime dependencies.

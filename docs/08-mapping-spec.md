@@ -1,6 +1,6 @@
 # 08 — Mapping spec
 
-Status: Structural validation implemented (M1, `synitree/shared/mapping.py`); schema checks and execution land in M2; reverse mappings are exercised in M4.
+Status: Structural validation (M1, `synitree/shared/mapping.py`) and execution (M2, `synitree/dataplane/mapping`) implemented; schema checks against connectors land with real connectors; reverse mappings are exercised in M4.
 
 A sync pair's `mapping` says how a record on side A becomes a record on side B and back. It is data (JSON in `sync_pairs.mapping`), validated when the pair is saved, and executed by a pure function in `dataplane/mapping`. No user code runs inside Synitree.
 
@@ -76,13 +76,31 @@ Failures return 422 with a `validation_failed` problem listing each error and it
 ## Execution
 
 ```python
-def to_canonical(side: Side, record: Record, spec: MappingSpec) -> CanonicalRecord: ...
-def from_canonical(side: Side, canonical: CanonicalRecord, spec: MappingSpec) -> Fields: ...
+def to_canonical(side, fields, spec, pair_direction, lookups=None) -> JSONObject: ...
+def from_canonical(
+    side, canonical, spec, pair_direction, *, creating, lookups=None
+) -> JSONObject: ...
 ```
 
-Both are pure functions over frozen data: no I/O, except that lookups are resolved before the call and passed in. That keeps the planner deterministic and lets the whole mapping layer be unit-tested and property-tested without a database.
+Both are pure functions: no I/O, with lookup tables resolved before the call and passed in. That keeps the planner deterministic and lets the mapping layer be unit-tested and property-tested without a database.
 
-The canonical record is serialised as canonical JSON (sorted keys, UTF-8, no insignificant whitespace, normalised numbers) before hashing, so equal content always hashes equally across processes and versions.
+**The canonical record holds each field's A-side value** under its canonical name:
+
+| Operation | What happens |
+|---|---|
+| Read A | Copy each field's value |
+| Read B | Run the transform backwards, then the inverted value table, then the inverted lookup |
+| Write B | Lookup, value table, then the transform forwards |
+| Write A | Copy |
+
+- Only fields that flow **from** a side are read from it, so a one-way `a_to_b` field never picks up B's value.
+- A field absent from the source is absent from the canonical record; a field set to `null` stays `null`. Only present fields are written.
+- Dotted paths read and build nested objects (`milestone.title`).
+- `defaults` apply only when creating; `required` is checked after mapping on create. Any unmappable value raises `TransformError`, which names the field and is permanent: the same value fails the same way on retry, so the delivery engine dead-letters it.
+
+A test asserts that the executor implements exactly the transforms the validator accepts, with the same reversibility. Property tests check `backward(forward(x)) == x` for every reversible transform on canonical inputs, and that any identity mapping round-trips through B. `join:` rejects empty items, because `[]` and `[""]` would both join to `""`.
+
+The canonical record is serialised as canonical JSON (sorted keys, compact separators, UTF-8, integral floats as integers, NaN and infinity rejected) and hashed with SHA-256, so equal content hashes equally across processes and versions.
 
 ## Versioning
 
