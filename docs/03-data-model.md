@@ -1,6 +1,6 @@
 # 03 — Data model
 
-Status: `tenants` (M0) and `api_keys` (M1) implemented; other tables designed, landing M1–M5.
+Status: `tenants` (M0), `api_keys` and `connections` (M1) implemented; other tables designed, landing M1–M5.
 
 ## Conventions
 
@@ -78,17 +78,22 @@ Policy compares `id` (not `tenant_id`). `synitree_system` has `SELECT, INSERT` f
 
 Authentication runs before a tenant is known, so lookup by `prefix` uses `synitree_system`, which is granted `SELECT` and `UPDATE (last_used_at)` on this table and nothing more. Comparison is constant-time.
 
-### `connections` (M1)
+### `connections` (M1, implemented)
 
 | Column | Type | Notes |
 |---|---|---|
-| id | uuid PK | |
+| id | uuid PK | UUIDv7 |
 | tenant_id | uuid FK | |
-| connector | text | Entry-point name, e.g. `gitea` |
-| base_url | text | Validated against the egress policy on save |
-| config | jsonb | Non-secret settings, validated by the connector's schema |
-| credentials | bytea | Envelope ciphertext ([ADR-0018](adr/0018-envelope-encryption-credentials.md)) |
+| name | text | 1–100 chars, `UNIQUE (tenant_id, name)` |
+| connector | text | Entry-point name, e.g. `gitea`; lowercase identifier. Checked against the registry once connectors exist (M2) |
+| base_url | text | ≤ 2048 chars; resolved and checked against the egress policy on every save |
+| config | jsonb | Non-secret settings, a JSON object ≤ 16 KiB; validated by the connector's schema from M2 |
+| credentials | bytea | Envelope ciphertext ([ADR-0018](adr/0018-envelope-encryption-credentials.md)), associated data `synitree/connection-credentials/<tenant_id>/<connection_id>` |
 | credentials_key_id | text | Key that wrapped the data key; enables rotation |
+| version | int | Optimistic concurrency (`ETag` / `If-Match`) |
+| created_at, updated_at | timestamptz | `(tenant_id, created_at, id)` pagination index |
+
+No grant to `synitree_system`. A tenant may hold at most 100 connections; creation locks the tenant row (`SELECT … FOR UPDATE`) before counting, so concurrent requests can't overshoot the limit.
 
 ### `sync_pairs` (M1)
 

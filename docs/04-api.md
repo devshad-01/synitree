@@ -1,6 +1,6 @@
 # 04 — API
 
-Status: Conventions, errors and probes (M0); tenants, API keys and authentication (M1) implemented. Other resources land in M1–M5.
+Status: Conventions, errors and probes (M0); tenants, API keys, authentication and connections (M1) implemented. Other resources land in M1–M5.
 
 ## Contract
 
@@ -34,8 +34,8 @@ Interactive docs are served at `/docs` on the API listener.
 | Request id | `X-Request-ID` is accepted if it matches `[A-Za-z0-9._-]{1,128}`, otherwise generated; always echoed and included in logs and problem bodies |
 | Body size | 1 MiB by default (`SYNITREE_MAX_BODY_BYTES`). Over-limit bodies get 413, whether declared by `Content-Length` or streamed |
 | Pagination | Cursor-based: `?limit=50&cursor=<opaque>` → `{"items":[...],"next_cursor":"..."}`. Cursors are opaque base64 of the last row's `(created_at, id)`. They aren't signed: every query that uses one runs under RLS, so a forged cursor can only skip rows the caller can already see |
-| Concurrency | Mutable resources expose `version`; updates require `If-Match: "<version>"`, otherwise 428; a stale version gets 412 |
-| Idempotency | `POST` accepts `Idempotency-Key`; a repeat with the same key and body returns the stored response, a different body returns 409 |
+| Concurrency | Mutable resources expose `version` and return `ETag: "<version>"`; updates require `If-Match: "<version>"`, otherwise 428; a stale or malformed tag gets 412 |
+| Idempotency | Planned: `POST` will accept `Idempotency-Key`; a repeat with the same key and body returns the stored response, a different body returns 409 |
 
 ## Authentication
 
@@ -48,6 +48,23 @@ Authorization: Bearer stk_<12 hex prefix>_<43-char secret>
 - Missing, malformed, unknown, wrong and revoked keys all return the same 401 (`detail: "invalid credentials"`, or `"missing credentials"` with no header) and a `WWW-Authenticate: Bearer realm="synitree"` challenge.
 - **Tenants are created by an operator**, not by tenant keys: `POST /v1/tenants` takes `Authorization: Bearer $SYNITREE_OPERATOR_TOKEN` (at least 32 chars). It is disabled (403) when the token is unset. Provisioning writes the tenant and its first API key in one transaction and returns that key's token, so no tenant can exist without a way in.
 - Rate limits (M1, next): per key, token bucket. Responses will carry `RateLimit` / `RateLimit-Policy` headers (IETF draft) and 429 with `Retry-After`.
+
+## Connections
+
+Credentials are **write-only**: accepted on create and update, encrypted before they reach the database, never returned. `base_url` must be `https` and every address its host resolves to must pass the egress policy ([ADR-0017](adr/0017-ssrf-safe-egress.md)). Plain `http` is accepted only for hosts inside the operator's `SYNITREE_EGRESS_ALLOWED_NETWORKS`. A `PATCH` with new `credentials` re-encrypts them under the active key.
+
+```http
+PATCH /v1/connections/0193…
+Authorization: Bearer stk_…
+If-Match: "1"
+
+{"name": "gitea-prod", "credentials": {"token": "…"}}
+```
+
+```http
+HTTP/1.1 200 OK
+ETag: "2"
+```
 
 ## Errors: RFC 9457 problem details
 
@@ -90,8 +107,8 @@ Domain code never imports FastAPI; services raise these errors and the edge tran
 | GET | `/v1/tenant` | The caller's tenant | M1, implemented |
 | POST, GET | `/v1/api-keys` | Issue, list keys | M1, implemented |
 | DELETE | `/v1/api-keys/{id}` | Revoke | M1, implemented |
-| POST, GET | `/v1/connections` | Register, list | M1 |
-| GET, PATCH, DELETE | `/v1/connections/{id}` | Read, update, remove | M1 |
+| POST, GET | `/v1/connections` | Register, list | M1, implemented |
+| GET, PATCH, DELETE | `/v1/connections/{id}` | Read, update, remove | M1, implemented |
 | POST | `/v1/connections/{id}/test` | Check credentials and reachability | M2 (needs connectors) |
 | POST, GET | `/v1/sync-pairs` | Create, list | M1 |
 | GET, PATCH, DELETE | `/v1/sync-pairs/{id}` | Read, update, remove | M1 |

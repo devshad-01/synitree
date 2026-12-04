@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added — connections
+
+- `/v1/connections`: create, list, get, update and delete, with `ETag` / `If-Match` concurrency (428 without, 412 when stale).
+- Credentials are write-only and envelope-encrypted with AES-256-GCM. Each blob is bound to its tenant and connection, and new writes use the first key in the keyring.
+- Egress policy: `base_url` is resolved and every address checked against the deny list (loopback, private, link-local and metadata, CGNAT, IPv4-mapped, 6to4, Teredo, and more). `SYNITREE_EGRESS_ALLOWED_NETWORKS` is the operator's exception list.
+- Migration `0003`: `connections` with forced RLS and an exact per-tenant limit of 100.
+- `serve` now needs `SYNITREE_ENCRYPTION_KEYS`.
+
 ### Added — tenants and API keys
 
 - `POST /v1/tenants` (operator token) provisions a tenant and its first API key in one transaction.

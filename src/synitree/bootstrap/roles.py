@@ -12,12 +12,17 @@ from synitree.bootstrap.services import HttpService, IdleWorker
 from synitree.controlplane.api_keys import repository as api_keys_db
 from synitree.controlplane.api_keys.api import api_keys_router
 from synitree.controlplane.api_keys.service import ApiKeyService, Authenticator
+from synitree.controlplane.connections import repository as connections_db
+from synitree.controlplane.connections.api import connections_router
+from synitree.controlplane.connections.service import ConnectionService
 from synitree.controlplane.tenants import repository as tenants_db
 from synitree.controlplane.tenants.api import tenants_router
 from synitree.controlplane.tenants.service import TenantService
-from synitree.platform.config import ConfigError, Settings, secret
+from synitree.platform.config import ConfigError, EncryptionKey, Settings, secret
+from synitree.platform.crypto.envelope import Keyring
 from synitree.platform.db import migrator
 from synitree.platform.db.pools import Database, lifespan
+from synitree.platform.egress.policy import EgressPolicy
 from synitree.platform.http.app_factory import create_admin_app, create_api_app
 from synitree.platform.http.auth import operator_dependency, principal_dependency
 from synitree.platform.telemetry.metrics import HttpMetrics
@@ -30,7 +35,11 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
     """The public API: every context's service wired to its adapters, behind one auth edge."""
     if db.system is None:
         raise ConfigError("the API needs SYNITREE_SYSTEM_DATABASE_URL for key lookup")
+    if not settings.encryption_keys:
+        raise ConfigError("the API needs SYNITREE_ENCRYPTION_KEYS to protect credentials")
     clock = SystemClock()
+    keyring = Keyring(settings.encryption_keys)
+    egress = EgressPolicy(settings.egress_allowed_networks)
     authenticator = Authenticator(api_keys_db.system_scope(db.system), clock)
     principal = principal_dependency(authenticator.authenticate)
     operator_token = settings.operator_token
@@ -38,6 +47,7 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
 
     tenants = TenantService(tenants_db.tenant_scope(db.app), clock)
     api_keys = ApiKeyService(api_keys_db.tenant_scope(db.app), clock)
+    connections = ConnectionService(connections_db.tenant_scope(db.app), keyring, egress, clock)
 
     return create_api_app(
         version=build_info().version,
@@ -46,6 +56,7 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
         routers=[
             tenants_router(tenants, principal, operator),
             api_keys_router(api_keys, principal),
+            connections_router(connections, principal),
         ],
     )
 
@@ -53,7 +64,8 @@ def build_api_app(settings: Settings, metrics: HttpMetrics, db: Database) -> Fas
 def openapi_document() -> dict[str, Any]:
     """The contract as the code defines it. Pools are built but never opened."""
     db = Database(_UNUSED_DSN, _UNUSED_DSN, max_size=1)
-    app = build_api_app(Settings(), HttpMetrics(CollectorRegistry()), db)
+    settings = Settings(encryption_keys=(EncryptionKey("unused", bytes(32)),))
+    app = build_api_app(settings, HttpMetrics(CollectorRegistry()), db)
     app.version = "0"
     return app.openapi()
 
@@ -87,7 +99,7 @@ async def _run(settings: Settings, db: Database, services: list[Service]) -> Non
 
 
 async def serve(settings: Settings) -> None:
-    settings.require("database_url", "system_database_url")
+    settings.require("database_url", "system_database_url", "encryption_keys")
     registry = CollectorRegistry()
     metrics = HttpMetrics(registry)
     db = _database(settings)

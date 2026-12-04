@@ -8,7 +8,7 @@ from prometheus_client import CollectorRegistry
 from pydantic import SecretStr
 
 from synitree.bootstrap.roles import build_api_app
-from synitree.platform.config import Settings
+from synitree.platform.config import EncryptionKey, Settings
 from synitree.platform.db.pools import Database
 from synitree.platform.telemetry.metrics import HttpMetrics
 
@@ -17,7 +17,10 @@ OPERATOR = "o" * 40
 
 @pytest.fixture
 async def api(database: Database) -> AsyncIterator[httpx.AsyncClient]:
-    settings = Settings(operator_token=SecretStr(OPERATOR))
+    settings = Settings(
+        operator_token=SecretStr(OPERATOR),
+        encryption_keys=(EncryptionKey("test", bytes(32)),),
+    )
     app = build_api_app(settings, HttpMetrics(CollectorRegistry()), database)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:

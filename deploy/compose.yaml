@@ -8,6 +8,8 @@ x-synitree-env: &synitree-env
   SYNITREE_ADMIN_ADDR: 0.0.0.0:9090
   SYNITREE_LOG_FORMAT: console
   SYNITREE_OPERATOR_TOKEN: dev-operator-token-not-for-production
+  # Dev-only keyring. Production keys come from a secret store.
+  SYNITREE_ENCRYPTION_KEYS: "dev:r2pEEt15gi8j7xDJBlvkFGBFAyJWzAz0EUJHTNioSbQ="
 
 x-synitree-app: &synitree-app
   build:

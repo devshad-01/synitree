@@ -31,6 +31,7 @@ All configuration comes from environment variables ([ADR-0020](adr/0020-env-conf
 |---|---|---|---|
 | `SYNITREE_DATABASE_URL` | — | serve, worker | `synitree_app` role |
 | `SYNITREE_SYSTEM_DATABASE_URL` | — | serve, worker | `synitree_system` role (API-key lookup, outbox claiming) |
+| `SYNITREE_EGRESS_ALLOWED_NETWORKS` | unset | serve, worker | Comma-separated CIDRs exempt from the egress deny list, for self-hosted systems on private networks. Operator-only |
 | `SYNITREE_OPERATOR_TOKEN` | unset | serve | Bearer token for `POST /v1/tenants`, at least 32 chars. Unset disables tenant creation |
 | `SYNITREE_MIGRATE_DATABASE_URL` | — | migrate | `synitree_owner` role |
 | `SYNITREE_HTTP_ADDR` | `127.0.0.1:8080` | serve | Use `0.0.0.0:8080` inside containers |
